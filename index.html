@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XueDinEr</title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --green: #00ff41;
+    --green-dim: #00cc33;
+    --bg: #0a0a0a;
+    --scanline: rgba(0, 255, 65, 0.02);
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--green);
+    font-family: 'Cascadia Code', 'Fira Code', 'JetBrains Mono', 'Consolas', 'Courier New', monospace;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow-x: hidden;
+  }
+
+  /* CRT scanlines */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      var(--scanline) 0px,
+      var(--scanline) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  /* screen flicker */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.03);
+    pointer-events: none;
+    z-index: 11;
+    animation: flicker 0.15s infinite alternate;
+  }
+
+  @keyframes flicker {
+    0% { opacity: 0.1; }
+    50% { opacity: 0.2; }
+    100% { opacity: 0.0; }
+  }
+
+  .terminal {
+    width: min(90vw, 780px);
+    padding: 2.5rem 2rem;
+    position: relative;
+    z-index: 1;
+  }
+
+  .hostname {
+    color: #00aaff;
+    font-weight: bold;
+    margin-bottom: 0.25rem;
+    font-size: 0.85rem;
+    letter-spacing: 0.05em;
+  }
+
+  .ascii {
+    color: #00ff41;
+    font-size: clamp(0.5rem, 1.3vw, 0.75rem);
+    line-height: 1.15;
+    margin-bottom: 1.5rem;
+    white-space: pre;
+  }
+
+  .line {
+    display: flex;
+    gap: 0;
+    line-height: 1.7;
+    font-size: clamp(0.85rem, 1.6vw, 0.95rem);
+    min-height: 1.7em;
+  }
+
+  .prompt {
+    color: #00ff41;
+    white-space: pre;
+    user-select: none;
+    flex-shrink: 0;
+  }
+
+  .cmd {
+    color: #ffffff;
+    margin-right: 0.4em;
+  }
+
+  .output {
+    color: #00cc33;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .output.dim { color: #007744; }
+  .output.green { color: #00ff41; }
+  .output.blue { color: #00aaff; }
+  .output.yellow { color: #ffcc00; }
+
+  .cursor {
+    display: inline-block;
+    width: 0.6em;
+    height: 1.1em;
+    background: var(--green);
+    animation: blink 0.8s step-end infinite;
+    vertical-align: text-bottom;
+    margin-left: 1px;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+  }
+
+  .hidden { display: none; }
+
+  /* responsive */
+  @media (max-width: 600px) {
+    .terminal { padding: 1.5rem 1rem; }
+    .ascii { font-size: 0.45rem; }
+  }
+</style>
+</head>
+<body>
+
+<div class="terminal" id="terminal">
+
+  <div class="hostname">XueDinEr@github ~ guest session</div>
+
+  <div class="ascii" aria-hidden="true">
+   __  __               ____  _       __           ____
+  \ \/ /__  __ _____  / __ \(_)___  / /____      /  _/___  _____
+   \  / / / / // / _ \/ / / / / __ \/ __/ _ \     / // _ \/ ___/
+   / / / /_/ /_\  __/ /_/ / / / / / /_/  __/   _/ //  __/ /
+  /_/  \__,_/\___\___/_____/_/_/ /_/\__/\___/  /___/\___/_/
+  </div>
+
+  <div class="line">
+    <span class="prompt">visitor@xuediner:~$ </span>
+    <span class="output green" id="type-target"></span>
+    <span class="cursor" id="typing-cursor"></span>
+  </div>
+
+  <div id="rest" class="hidden">
+    <div class="line"><span class="output dim"># 正在建设中 / Under Construction</span></div>
+    <div class="line"><span class="output dim"># ──────────────────────────────</span></div>
+    <div class="line">&nbsp;</div>
+    <div class="line">
+      <span class="prompt">visitor@xuediner:~$ </span><span class="cmd">whoami</span>
+    </div>
+    <div class="line"><span class="output">XueDinEr · 开发者 / 创作者</span></div>
+    <div class="line">&nbsp;</div>
+    <div class="line">
+      <span class="prompt">visitor@xuediner:~$ </span><span class="cmd">cat /etc/motd</span>
+    </div>
+    <div class="line"><span class="output yellow">  更多内容即将到来。Stay tuned. 🚀</span></div>
+    <div class="line">&nbsp;</div>
+    <div class="line">
+      <span class="prompt">visitor@xuediner:~$ </span><span class="cmd">uptime</span>
+    </div>
+    <div class="line"><span class="output" id="uptime"></span></div>
+    <div class="line">&nbsp;</div>
+    <div class="line">
+      <span class="prompt">visitor@xuediner:~$ </span><span class="cursor"></span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+(function() {
+  const target = document.getElementById('type-target');
+  const cursor = document.getElementById('typing-cursor');
+  const rest = document.getElementById('rest');
+  const uptime = document.getElementById('uptime');
+  const text = 'ssh xuediner.github.io';
+  let i = 0;
+
+  function typeChar() {
+    if (i < text.length) {
+      target.textContent += text[i];
+      i++;
+      setTimeout(typeChar, 60 + Math.random() * 80);
+    } else {
+      // slight pause, then remove cursor from typing line and show rest
+      setTimeout(() => {
+        cursor.classList.add('hidden');
+        rest.classList.remove('hidden');
+        // set uptime
+        const now = new Date();
+        uptime.textContent = `up since ${now.toLocaleDateString('zh-CN', {year:'numeric',month:'long',day:'numeric'})}`;
+      }, 400);
+    }
+  }
+
+  // slight delay before starting
+  setTimeout(typeChar, 300);
+})();
+</script>
+
+</body>
+</html>
